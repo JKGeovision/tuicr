@@ -306,6 +306,7 @@ In command mode,
 | `:unstage hunks` | Take the changes of every hunk marked reviewed with `R` out of the index (Git; staged, staged + unstaged, or working-tree reviews) |
 | `:commit <message>` | Commit what is staged, like `git commit -m` (local reviews; a bare `:commit` only prints this usage) |
 | `:push` | Push the reviewed branch to the upstream it tracks (local reviews; never forces) |
+| `:pull` | Pull the reviewed branch from the upstream it tracks (local reviews; reconciles as your git config says) |
 | `:vim` (`:set vim!`) / `:novim` (`:set novim`) / `:set vim` | Toggle / disable / enable vim modal editing in the comment box (overrides `comment_vim`) |
 | `:commits` (`:targets`) | Select commits to review |
 | `:prs` | Open the review target selector on Pull Requests |
@@ -397,6 +398,17 @@ branch that already matches its upstream is not pushed at all, and neither is on
 only behind it: that branch has nothing to send and needs `:pull` first, which is what the
 message says. Like `:commit` it is offered only on local reviews, and it leaves the review
 untouched.
+
+`:pull` brings the reviewed branch up to date with the upstream it already tracks, exactly
+like a bare `git pull`, so `:pull`, `:stage`, `:commit`, `:push` covers a review session
+without leaving tuicr. It takes no arguments and merges, fast-forwards or rebases exactly as
+your own `pull.rebase`/`pull.ff` configuration tells git to; nothing is discarded on its own.
+A branch without an upstream, a detached `HEAD`, and a pull git refused (most often a local
+edit the merge would overwrite, or a merge that stopped on a conflict) are each reported in the
+message bar with git's own reason, a branch the remote had nothing new for is reported as
+having nothing new, and the diff reloads after any pull that ran, including a refused merge:
+git leaves conflict entries in the index there, and the review has to show them. Like
+`:commit` it is offered only on local reviews.
 
 The summary replaces the diff while leaving the file sidebar visible when it is open. The first
 pending comment is selected when the summary opens. Use `j`/`k` to select the next

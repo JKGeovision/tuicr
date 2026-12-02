@@ -5,6 +5,7 @@ pub mod diff;
 pub(crate) mod drafts;
 pub mod hunk_staging;
 mod libgit2;
+mod pull;
 mod push;
 pub(crate) mod raw;
 #[cfg(test)]
@@ -573,6 +574,13 @@ impl VcsBackend for GitBackend {
         match self {
             Self::Libgit2(backend) => backend.push_current(),
             Self::Cli(backend) => backend.push_current(),
+        }
+    }
+
+    fn pull_current(&self) -> Result<crate::vcs::traits::PullOutcome> {
+        match self {
+            Self::Libgit2(backend) => backend.pull_current(),
+            Self::Cli(backend) => backend.pull_current(),
         }
     }
 }
