@@ -96,6 +96,7 @@ const COMMAND_SPECS: &[CommandSpec] = &[
     CommandSpec::new(&["diff"], CommandKind::Diff),
     CommandSpec::new(&["focus", "f"], CommandKind::Focus),
     CommandSpec::new(&["stage"], CommandKind::Stage),
+    CommandSpec::new(&["commit"], CommandKind::Commit),
     CommandSpec::new(
         &["commits", "targets"],
         CommandKind::Targets(TargetTab::Local),
@@ -188,6 +189,7 @@ enum CommandKind {
     Diff,
     Focus,
     Stage,
+    Commit,
     Targets(TargetTab),
     SubmitPicker,
     Submit(SubmitEvent),
@@ -1280,6 +1282,9 @@ pub fn handle_command_action(app: &mut App, action: Action) {
                     app.apply_theme(name);
                 }
                 CommandAfterDispatch::ExitCommandMode
+            } else if let Some(message) = cmd.strip_prefix("commit ") {
+                app.commit_staged(message.trim());
+                CommandAfterDispatch::ExitCommandMode
             } else {
                 app.set_message(format!("Unknown command: {cmd}"));
                 CommandAfterDispatch::ExitCommandMode
@@ -1612,6 +1617,12 @@ fn dispatch_command(app: &mut App, kind: CommandKind) -> CommandAfterDispatch {
         }
         CommandKind::Stage => {
             app.stage_reviewed_files();
+            CommandAfterDispatch::ExitCommandMode
+        }
+        // A bare `:commit` carries no message and only reports the usage;
+        // `:commit <message>` arrives through the argument branch instead.
+        CommandKind::Commit => {
+            app.commit_staged("");
             CommandAfterDispatch::ExitCommandMode
         }
         CommandKind::Targets(tab) => {

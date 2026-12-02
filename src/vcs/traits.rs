@@ -387,6 +387,26 @@ pub trait VcsBackend: Send {
             "Staging not supported for this VCS".into(),
         ))
     }
+
+    /// Commit what the index already holds, like `git commit -m <message>`,
+    /// leaving the working tree untouched.
+    ///
+    /// Returns what was committed, or `None` when the index matches `HEAD` and
+    /// there is nothing to commit.
+    fn commit_staged(&self, _message: &str) -> Result<Option<CommitOutcome>> {
+        Err(crate::error::TuicrError::UnsupportedOperation(
+            "Committing not supported for this VCS".into(),
+        ))
+    }
+}
+
+/// What a successful [`VcsBackend::commit_staged`] created.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitOutcome {
+    /// Short SHA of the new commit.
+    pub short_sha: String,
+    /// How many files the new commit touches.
+    pub files: usize,
 }
 
 #[cfg(test)]

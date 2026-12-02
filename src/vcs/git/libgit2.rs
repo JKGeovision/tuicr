@@ -255,6 +255,15 @@ impl VcsBackend for Libgit2Backend {
     fn stage_file(&self, path: &Path) -> Result<()> {
         staging::stage_file(&self.repo, path)
     }
+
+    fn commit_staged(&self, message: &str) -> Result<Option<crate::vcs::traits::CommitOutcome>> {
+        // Committing goes through `git` on both backends so hooks and commit
+        // signing run; libgit2 would silently skip them.
+        let workdir = self.repo.workdir().ok_or_else(|| {
+            TuicrError::UnsupportedOperation("Committing needs a working tree".into())
+        })?;
+        super::commit::commit_staged(workdir, message)
+    }
 }
 
 #[cfg(test)]

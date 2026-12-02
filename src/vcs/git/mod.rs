@@ -1,4 +1,5 @@
 mod cli;
+mod commit;
 pub mod context;
 pub mod diff;
 pub(crate) mod drafts;
@@ -496,6 +497,13 @@ impl VcsBackend for GitBackend {
         match self {
             Self::Libgit2(backend) => backend.stage_file(path),
             Self::Cli(backend) => backend.stage_file(path),
+        }
+    }
+
+    fn commit_staged(&self, message: &str) -> Result<Option<crate::vcs::traits::CommitOutcome>> {
+        match self {
+            Self::Libgit2(backend) => backend.commit_staged(message),
+            Self::Cli(backend) => backend.commit_staged(message),
         }
     }
 }
