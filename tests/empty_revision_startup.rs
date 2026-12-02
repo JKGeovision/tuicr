@@ -43,6 +43,7 @@ fn startup_options(working_tree: bool) -> AppStartupOptions<'static> {
         pr_comments_visibility: None,
         git_backend_preference: GitBackendPreference::Libgit2,
         diff_whitespace_mode: DiffWhitespaceMode::default(),
+        diff_context: tuicr::config::DEFAULT_DIFF_CONTEXT,
         include_untracked: true,
         staged_markers: false,
         commit_selection: CommitSelectionStart::All,

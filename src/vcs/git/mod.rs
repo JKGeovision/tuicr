@@ -20,8 +20,8 @@ use crate::process::{CommandOutputError, CommandOutputErrorKind, run_command_out
 use crate::syntax::SyntaxHighlighter;
 
 use super::traits::{
-    ChangeKind, CommitInfo, ResolvedRevisionRange, VcsBackend, VcsChangeStatus, VcsDiffOptions,
-    VcsInfo,
+    ChangeKind, CommitInfo, DiffWhitespaceMode, ResolvedRevisionRange, VcsBackend, VcsChangeStatus,
+    VcsDiffOptions, VcsInfo,
 };
 use cli::GitCliBackend;
 pub use libgit2::Libgit2Backend;
@@ -183,7 +183,29 @@ impl GitBackend {
         let VcsDiffOptions {
             whitespace_mode,
             include_untracked,
+            context_lines,
         } = options;
+        let mut backend = Self::discover_backend(
+            cwd,
+            preference,
+            whitespace_mode,
+            include_untracked,
+            env_changes_config,
+        )?;
+        // Whichever backend the choice fell on, both take their context from here.
+        backend.set_context_lines(context_lines);
+        Ok(backend)
+    }
+
+    /// Open whichever backend the preference and the repository's shape call
+    /// for.
+    fn discover_backend(
+        cwd: &Path,
+        preference: GitBackendPreference,
+        whitespace_mode: DiffWhitespaceMode,
+        include_untracked: bool,
+        env_changes_config: bool,
+    ) -> Result<Self> {
         // Read settings from libgit2's config, because launching `git` four times
         // costs about 69 ms on every start.
         if preference == GitBackendPreference::Libgit2
@@ -331,6 +353,17 @@ fn uses_split_index(cwd: &Path) -> bool {
         .ok()
         .map(|v| git_bool_config_enabled(&v))
         .unwrap_or(false)
+}
+
+impl GitBackend {
+    /// Set the unchanged lines both backends keep around each change, which is
+    /// what decides how close two changes have to be to share a hunk.
+    fn set_context_lines(&mut self, context_lines: usize) {
+        match self {
+            Self::Libgit2(backend) => backend.context_lines = context_lines,
+            Self::Cli(backend) => backend.context_lines = context_lines,
+        }
+    }
 }
 
 impl VcsBackend for GitBackend {
@@ -995,6 +1028,7 @@ mod tests {
             VcsDiffOptions::default(),
             VcsDiffOptions {
                 whitespace_mode: DiffWhitespaceMode::Normal,
+                context_lines: crate::config::DEFAULT_DIFF_CONTEXT,
                 include_untracked: true,
             }
         );

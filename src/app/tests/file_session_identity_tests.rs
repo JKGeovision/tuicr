@@ -35,6 +35,7 @@ fn file_options(path: &str) -> AppStartupOptions<'_> {
         pr_comments_visibility: None,
         git_backend_preference: GitBackendPreference::Libgit2,
         diff_whitespace_mode: DiffWhitespaceMode::Normal,
+        diff_context: crate::config::DEFAULT_DIFF_CONTEXT,
         commit_selection: CommitSelectionStart::All,
         pr_target: None,
         pr_current_branch: false,

@@ -2161,6 +2161,7 @@ struct DiffLoadOptions<'a> {
 struct VcsOpenOptions {
     git_backend_preference: GitBackendPreference,
     diff_whitespace_mode: DiffWhitespaceMode,
+    diff_context: usize,
     include_untracked: bool,
     staged_markers: bool,
 }
@@ -2170,6 +2171,7 @@ impl VcsOpenOptions {
         crate::vcs::VcsDiffOptions {
             whitespace_mode: self.diff_whitespace_mode.clone(),
             include_untracked: self.include_untracked,
+            context_lines: self.diff_context,
         }
     }
 
@@ -2188,6 +2190,7 @@ impl Default for VcsOpenOptions {
         Self {
             git_backend_preference: GitBackendPreference::Libgit2,
             diff_whitespace_mode: DiffWhitespaceMode::default(),
+            diff_context: crate::config::DEFAULT_DIFF_CONTEXT,
             include_untracked: true,
             staged_markers: false,
         }
@@ -2235,6 +2238,9 @@ pub struct AppStartupOptions<'a> {
     pub pr_comments_visibility: Option<crate::forge::remote_comments::PrCommentsVisibility>,
     pub git_backend_preference: GitBackendPreference,
     pub diff_whitespace_mode: DiffWhitespaceMode,
+    /// Unchanged lines a locally generated diff keeps around each change
+    /// (`diff_context`), which decides how close two changes share a hunk.
+    pub diff_context: usize,
     /// Whether untracked files are included in working-tree / unstaged diffs.
     pub include_untracked: bool,
     /// Whether combined Git working-tree diffs mark staged and unstaged lines.
@@ -2261,6 +2267,7 @@ impl AppStartupOptions<'_> {
         VcsOpenOptions {
             git_backend_preference: self.git_backend_preference,
             diff_whitespace_mode: self.diff_whitespace_mode.clone(),
+            diff_context: self.diff_context,
             include_untracked: self.include_untracked,
             staged_markers: self.staged_markers,
         }

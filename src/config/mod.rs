@@ -75,6 +75,14 @@ pub const DEFAULT_MOUSE_SCROLL_LINES: usize = 3;
 /// is almost certainly a typo, and the commit list steps once per line.
 pub const MAX_MOUSE_SCROLL_LINES: usize = 100;
 
+/// Unchanged lines shown around a change in a locally generated diff when
+/// `diff_context` is unset. Matches git's own default.
+pub const DEFAULT_DIFF_CONTEXT: usize = 3;
+
+/// Largest accepted `diff_context`. Past a screenful of context a hunk is the
+/// whole file with one line changed, which is what `--all-files` is for.
+pub const MAX_DIFF_CONTEXT: usize = 100;
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct CommentTypeConfig {
@@ -251,6 +259,14 @@ pub struct AppConfig {
     /// `:set reviewed!`.
     pub show_reviewed: Option<bool>,
     pub diff_view: Option<String>,
+    /// Unchanged lines a locally generated diff keeps around each change, and
+    /// therefore how close two changes have to be to share a hunk. Defaults to
+    /// [`DEFAULT_DIFF_CONTEXT`]; accepted range is `0..=MAX_DIFF_CONTEXT`.
+    /// `0` makes every contiguous run of changed lines its own hunk, so `R`
+    /// marks (and `:stage hunks` stages) one change instead of a whole git
+    /// hunk. Only affects diffs tuicr generates itself: pull-request and
+    /// commit-review patches arrive from the forge with its own context.
+    pub diff_context: Option<usize>,
     /// Inline commit selector display order: `"descending"` (newest-first,
     /// the default) or `"ascending"` (oldest-first).
     pub commit_order: Option<String>,
@@ -369,6 +385,7 @@ const KNOWN_KEYS: &[&str] = &[
     "show_commits",
     "show_reviewed",
     "diff_view",
+    "diff_context",
     "commit_order",
     "initial_commit_selection",
     "ignore_whitespace",
@@ -594,6 +611,20 @@ fn read_mouse_scroll_lines(table: &toml::Table, warnings: &mut Vec<String>) -> O
     }
 }
 
+/// Read `diff_context`, pushing a warning if it is outside
+/// `0..=MAX_DIFF_CONTEXT`.
+fn read_diff_context(table: &toml::Table, warnings: &mut Vec<String>) -> Option<usize> {
+    let lines = read_usize(table, "diff_context", warnings)?;
+    if lines <= MAX_DIFF_CONTEXT {
+        Some(lines)
+    } else {
+        warnings.push(format!(
+            "Warning: Config key 'diff_context' must be between 0 and {MAX_DIFF_CONTEXT}; ignoring value"
+        ));
+        None
+    }
+}
+
 /// Read a string value constrained to a set of allowed values.
 fn read_enum(
     table: &toml::Table,
@@ -805,6 +836,7 @@ fn load_config_from_path(path: &Path) -> Result<ConfigLoadOutcome> {
             &["unified", "side-by-side"],
             &mut warnings,
         ),
+        diff_context: read_diff_context(table, &mut warnings),
         relative_line_numbers: read_bool(table, "relative_line_numbers", &mut warnings),
         word_diff: read_bool(table, "word_diff", &mut warnings),
         commit_order: read_enum(
@@ -1692,6 +1724,33 @@ mod tests {
             Some("side-by-side")
         );
         assert!(outcome.warnings.is_empty());
+    }
+
+    #[test]
+    fn should_parse_zero_diff_context() {
+        let outcome = parse_config("diff_context = 0\n");
+        assert_eq!(
+            outcome.config.as_ref().and_then(|cfg| cfg.diff_context),
+            Some(0)
+        );
+        assert!(outcome.warnings.is_empty());
+    }
+
+    #[test]
+    fn should_ignore_diff_context_beyond_the_range() {
+        let outcome = parse_config(&format!("diff_context = {}\n", MAX_DIFF_CONTEXT + 1));
+        assert_eq!(
+            outcome.config.as_ref().and_then(|cfg| cfg.diff_context),
+            None
+        );
+        assert!(
+            outcome
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("diff_context")),
+            "{:?}",
+            outcome.warnings
+        );
     }
 
     #[test]

@@ -134,6 +134,11 @@ pub struct VcsDiffOptions {
     pub whitespace_mode: DiffWhitespaceMode,
     /// Whether untracked files appear in Git unstaged and working-tree diffs.
     pub include_untracked: bool,
+    /// Unchanged lines the backend keeps around each change, which is what
+    /// decides how close two changes have to be to share a hunk. `0` gives one
+    /// hunk per contiguous run of changed lines. Forges are not asked: a
+    /// pull-request patch arrives with the context the forge chose.
+    pub context_lines: usize,
 }
 
 impl Default for VcsDiffOptions {
@@ -141,6 +146,7 @@ impl Default for VcsDiffOptions {
         Self {
             whitespace_mode: DiffWhitespaceMode::Normal,
             include_untracked: true,
+            context_lines: crate::config::DEFAULT_DIFF_CONTEXT,
         }
     }
 }

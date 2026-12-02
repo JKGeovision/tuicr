@@ -365,7 +365,8 @@ pub fn detect_vcs(
     options: VcsDiffOptions,
 ) -> Result<Box<dyn VcsBackend>> {
     // Try jj first since jj repos are Git-backed
-    if let Ok(backend) = JjBackend::discover(options.whitespace_mode.clone()) {
+    if let Ok(backend) = JjBackend::discover(options.whitespace_mode.clone(), options.context_lines)
+    {
         return Ok(Box::new(backend));
     }
 
@@ -375,7 +376,7 @@ pub fn detect_vcs(
     }
 
     // Try hg
-    if let Ok(backend) = HgBackend::discover(options.whitespace_mode) {
+    if let Ok(backend) = HgBackend::discover(options.whitespace_mode, options.context_lines) {
         return Ok(Box::new(backend));
     }
 
@@ -389,13 +390,17 @@ pub fn detect_vcs_in(
     git_backend_preference: GitBackendPreference,
     options: VcsDiffOptions,
 ) -> Result<Box<dyn VcsBackend>> {
-    if let Ok(backend) = JjBackend::discover_from(path, options.whitespace_mode.clone()) {
+    if let Ok(backend) =
+        JjBackend::discover_from(path, options.whitespace_mode.clone(), options.context_lines)
+    {
         return Ok(Box::new(backend));
     }
     if let Ok(backend) = GitBackend::discover_from(path, git_backend_preference, options.clone()) {
         return Ok(Box::new(backend));
     }
-    if let Ok(backend) = HgBackend::discover_from(path, options.whitespace_mode) {
+    if let Ok(backend) =
+        HgBackend::discover_from(path, options.whitespace_mode, options.context_lines)
+    {
         return Ok(Box::new(backend));
     }
     Err(TuicrError::NotARepository)

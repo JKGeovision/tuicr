@@ -17,6 +17,9 @@ pub struct Libgit2Backend {
     info: VcsInfo,
     whitespace_mode: DiffWhitespaceMode,
     include_untracked: bool,
+    /// Unchanged lines kept around each change; `GitBackend` sets it from
+    /// `VcsDiffOptions` after discovery.
+    pub(super) context_lines: usize,
 }
 
 /// Declare libgit2 extensions tuicr understands so discovery doesn't refuse
@@ -109,6 +112,7 @@ impl Libgit2Backend {
             info,
             whitespace_mode,
             include_untracked,
+            context_lines: crate::config::DEFAULT_DIFF_CONTEXT,
         })
     }
 }
@@ -127,12 +131,18 @@ impl VcsBackend for Libgit2Backend {
             &self.repo,
             &self.whitespace_mode,
             self.include_untracked,
+            self.context_lines,
             highlighter,
         )
     }
 
     fn get_staged_diff(&self, highlighter: &SyntaxHighlighter) -> Result<Vec<DiffFile>> {
-        diff::get_staged_diff(&self.repo, &self.whitespace_mode, highlighter)
+        diff::get_staged_diff(
+            &self.repo,
+            &self.whitespace_mode,
+            self.context_lines,
+            highlighter,
+        )
     }
 
     fn get_unstaged_diff(&self, highlighter: &SyntaxHighlighter) -> Result<Vec<DiffFile>> {
@@ -140,6 +150,7 @@ impl VcsBackend for Libgit2Backend {
             &self.repo,
             &self.whitespace_mode,
             self.include_untracked,
+            self.context_lines,
             highlighter,
         )
     }
@@ -204,6 +215,7 @@ impl VcsBackend for Libgit2Backend {
             &self.repo,
             revision_range,
             &self.whitespace_mode,
+            self.context_lines,
             highlighter,
         )
     }
@@ -234,6 +246,7 @@ impl VcsBackend for Libgit2Backend {
             commit_ids,
             &self.whitespace_mode,
             self.include_untracked,
+            self.context_lines,
             highlighter,
         )
     }
@@ -248,6 +261,7 @@ impl VcsBackend for Libgit2Backend {
             revision_range,
             &self.whitespace_mode,
             self.include_untracked,
+            self.context_lines,
             highlighter,
         )
     }

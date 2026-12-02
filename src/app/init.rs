@@ -193,6 +193,7 @@ impl App {
                 crate::vcs::VcsDiffOptions {
                     whitespace_mode: options.diff_whitespace_mode.clone(),
                     include_untracked: options.include_untracked,
+                    context_lines: options.diff_context,
                 },
             )
         })?;

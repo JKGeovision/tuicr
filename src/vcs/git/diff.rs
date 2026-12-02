@@ -14,10 +14,17 @@ pub fn get_working_tree_diff(
     repo: &Repository,
     whitespace_mode: &DiffWhitespaceMode,
     include_untracked: bool,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
     materialize_diff(whitespace_mode, |comparison| {
-        get_working_tree_diff_once(repo, comparison, include_untracked, highlighter)
+        get_working_tree_diff_once(
+            repo,
+            comparison,
+            include_untracked,
+            context_lines,
+            highlighter,
+        )
     })
 }
 
@@ -25,6 +32,7 @@ fn get_working_tree_diff_once(
     repo: &Repository,
     comparison: WhitespaceComparison,
     include_untracked: bool,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
     // Unborn HEAD (fresh `git init` / `git clone` of an empty remote) has no
@@ -32,7 +40,7 @@ fn get_working_tree_diff_once(
     // staged/added files still surface in the working-tree review.
     let head = repo.head().ok().and_then(|h| h.peel_to_tree().ok());
 
-    let mut opts = diff_options(comparison);
+    let mut opts = diff_options(comparison, context_lines);
     if include_untracked {
         opts.include_untracked(true);
         opts.show_untracked_content(true);
@@ -58,21 +66,23 @@ fn get_working_tree_diff_once(
 pub fn get_staged_diff(
     repo: &Repository,
     whitespace_mode: &DiffWhitespaceMode,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
     materialize_diff(whitespace_mode, |comparison| {
-        get_staged_diff_once(repo, comparison, highlighter)
+        get_staged_diff_once(repo, comparison, context_lines, highlighter)
     })
 }
 
 fn get_staged_diff_once(
     repo: &Repository,
     comparison: WhitespaceComparison,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
     let head = repo.head().ok().and_then(|h| h.peel_to_tree().ok());
     let index = super::staging::fresh_index(repo)?;
-    let mut opts = diff_options(comparison);
+    let mut opts = diff_options(comparison, context_lines);
 
     let diff = repo.diff_tree_to_index(head.as_ref(), Some(&index), Some(&mut opts))?;
     let mut files = parse_diff(repo, diff, highlighter)?;
@@ -102,12 +112,19 @@ pub fn list_changed_paths(
         ChangeKind::Staged => {
             let head = repo.head().ok().and_then(|h| h.peel_to_tree().ok());
             let index = super::staging::fresh_index(repo)?;
-            let mut opts = diff_options(WhitespaceComparison::Normal);
+            // Only names are read here, so the context width is irrelevant.
+            let mut opts = diff_options(
+                WhitespaceComparison::Normal,
+                crate::config::DEFAULT_DIFF_CONTEXT,
+            );
             repo.diff_tree_to_index(head.as_ref(), Some(&index), Some(&mut opts))?
         }
         ChangeKind::Unstaged => {
             let index = super::staging::fresh_index(repo)?;
-            let mut opts = diff_options(WhitespaceComparison::Normal);
+            let mut opts = diff_options(
+                WhitespaceComparison::Normal,
+                crate::config::DEFAULT_DIFF_CONTEXT,
+            );
             if include_untracked {
                 opts.include_untracked(true);
                 // `show_untracked_content(false)` keeps libgit2 from reading each
@@ -138,10 +155,17 @@ pub fn get_unstaged_diff(
     repo: &Repository,
     whitespace_mode: &DiffWhitespaceMode,
     include_untracked: bool,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
     materialize_diff(whitespace_mode, |comparison| {
-        get_unstaged_diff_once(repo, comparison, include_untracked, highlighter)
+        get_unstaged_diff_once(
+            repo,
+            comparison,
+            include_untracked,
+            context_lines,
+            highlighter,
+        )
     })
 }
 
@@ -149,10 +173,11 @@ fn get_unstaged_diff_once(
     repo: &Repository,
     comparison: WhitespaceComparison,
     include_untracked: bool,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
     let index = super::staging::fresh_index(repo)?;
-    let mut opts = diff_options(comparison);
+    let mut opts = diff_options(comparison, context_lines);
     opts.include_untracked(include_untracked);
     opts.show_untracked_content(include_untracked);
     opts.recurse_untracked_dirs(include_untracked);
@@ -175,10 +200,11 @@ pub fn get_commit_range_diff(
     repo: &Repository,
     revision_range: &ResolvedRevisionRange<'_>,
     whitespace_mode: &DiffWhitespaceMode,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
     materialize_diff(whitespace_mode, |comparison| {
-        get_commit_range_diff_once(repo, revision_range, comparison, highlighter)
+        get_commit_range_diff_once(repo, revision_range, comparison, context_lines, highlighter)
     })
 }
 
@@ -186,6 +212,7 @@ fn get_commit_range_diff_once(
     repo: &Repository,
     revision_range: &ResolvedRevisionRange<'_>,
     comparison: WhitespaceComparison,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
     let (old_tree, new_tree) = match &revision_range.diff_target {
@@ -202,7 +229,14 @@ fn get_commit_range_diff_once(
         }
     };
 
-    diff_commit_trees(repo, old_tree, new_tree, comparison, highlighter)
+    diff_commit_trees(
+        repo,
+        old_tree,
+        new_tree,
+        comparison,
+        context_lines,
+        highlighter,
+    )
 }
 
 fn commit_list_range_trees<'repo>(
@@ -240,9 +274,10 @@ fn diff_commit_trees(
     old_tree: Option<git2::Tree<'_>>,
     new_tree: git2::Tree<'_>,
     comparison: WhitespaceComparison,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
-    let mut opts = diff_options(comparison);
+    let mut opts = diff_options(comparison, context_lines);
 
     let diff = repo.diff_tree_to_tree(old_tree.as_ref(), Some(&new_tree), Some(&mut opts))?;
     let mut files = parse_diff(repo, diff, highlighter)?;
@@ -266,6 +301,7 @@ pub fn get_working_tree_with_commits_diff(
     commit_ids: &[String],
     whitespace_mode: &DiffWhitespaceMode,
     include_untracked: bool,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
     get_working_tree_with_range_diff(
@@ -273,6 +309,7 @@ pub fn get_working_tree_with_commits_diff(
         &ResolvedRevisionRange::from_commit_ids(commit_ids, RevisionDiffTarget::CommitList),
         whitespace_mode,
         include_untracked,
+        context_lines,
         highlighter,
     )
 }
@@ -284,6 +321,7 @@ pub fn get_working_tree_with_range_diff(
     revision_range: &ResolvedRevisionRange<'_>,
     whitespace_mode: &DiffWhitespaceMode,
     include_untracked: bool,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
     materialize_diff(whitespace_mode, |comparison| {
@@ -292,6 +330,7 @@ pub fn get_working_tree_with_range_diff(
             revision_range,
             comparison,
             include_untracked,
+            context_lines,
             highlighter,
         )
     })
@@ -302,11 +341,18 @@ fn get_working_tree_with_commits_diff_once(
     revision_range: &ResolvedRevisionRange<'_>,
     comparison: WhitespaceComparison,
     include_untracked: bool,
+    context_lines: usize,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
     if revision_range.commit_ids.is_empty() {
         // An empty revision range still has a meaningful working-tree diff.
-        return get_working_tree_diff_once(repo, comparison, include_untracked, highlighter);
+        return get_working_tree_diff_once(
+            repo,
+            comparison,
+            include_untracked,
+            context_lines,
+            highlighter,
+        );
     }
 
     let old_tree = match &revision_range.diff_target {
@@ -319,7 +365,7 @@ fn get_working_tree_with_commits_diff_once(
             .transpose()?,
     };
 
-    let mut opts = diff_options(comparison);
+    let mut opts = diff_options(comparison, context_lines);
     opts.include_untracked(include_untracked);
     opts.show_untracked_content(include_untracked);
     opts.recurse_untracked_dirs(include_untracked);
@@ -339,10 +385,13 @@ fn get_working_tree_with_commits_diff_once(
     Ok(files)
 }
 
-fn diff_options(comparison: WhitespaceComparison) -> DiffOptions {
+fn diff_options(comparison: WhitespaceComparison, context_lines: usize) -> DiffOptions {
     let mut opts = DiffOptions::new();
     opts.patience(true).indent_heuristic(true);
     opts.ignore_whitespace(comparison.ignores_all());
+    // The context width is what decides whether two nearby changes share a
+    // hunk, so it is the knob behind "one change, one hunk" (`diff_context`).
+    opts.context_lines(context_lines as u32);
     opts
 }
 
@@ -517,8 +566,8 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use crate::vcs::git::{GitCliBackend, Libgit2Backend};
-    use crate::vcs::traits::VcsBackend;
+    use crate::vcs::git::{GitBackend, GitBackendPreference, GitCliBackend, Libgit2Backend};
+    use crate::vcs::traits::{VcsBackend, VcsDiffOptions};
 
     fn create_initial_commit(repo: &Repository, file_name: &str, content: &str) {
         fs::write(repo.workdir().unwrap().join(file_name), content)
@@ -539,6 +588,58 @@ mod tests {
             .expect("failed to create commit");
     }
 
+    /// Two edits three unchanged lines apart fall into one hunk at git's
+    /// default context. `diff_context = 0` splits them, which is what makes `R`
+    /// mark (and `:stage hunks` stage) a single change.
+    #[test]
+    fn diff_context_splits_nearby_changes_into_one_hunk_per_change() {
+        let temp_dir = tempfile::tempdir().expect("failed to create temp dir");
+        let repo = Repository::init(temp_dir.path()).expect("failed to init repo");
+        let lines = |changed: bool| -> String {
+            (1..=20)
+                .map(|n| match (changed, n) {
+                    (true, 3) => "line three CHANGED\n".to_string(),
+                    (true, 7) => "line seven CHANGED\n".to_string(),
+                    (_, n) => format!("line {n}\n"),
+                })
+                .collect()
+        };
+        create_initial_commit(&repo, "file.txt", &lines(false));
+        fs::write(temp_dir.path().join("file.txt"), lines(true)).expect("failed to update file");
+
+        let hunk_count = |preference: GitBackendPreference, context_lines: usize| -> usize {
+            let backend = GitBackend::discover_from(
+                temp_dir.path(),
+                preference,
+                VcsDiffOptions {
+                    whitespace_mode: DiffWhitespaceMode::Normal,
+                    include_untracked: true,
+                    context_lines,
+                },
+            )
+            .expect("failed to open backend");
+            backend
+                .get_unstaged_diff(&SyntaxHighlighter::default())
+                .expect("unstaged diff failed")
+                .iter()
+                .map(|file| file.hunks.len())
+                .sum()
+        };
+
+        for preference in [GitBackendPreference::Libgit2, GitBackendPreference::Cli] {
+            assert_eq!(
+                hunk_count(preference, crate::config::DEFAULT_DIFF_CONTEXT),
+                1,
+                "{preference:?} should merge changes three lines apart"
+            );
+            assert_eq!(
+                hunk_count(preference, 0),
+                2,
+                "{preference:?} should give each change its own hunk at zero context"
+            );
+        }
+    }
+
     fn alignment_diff(old: &str, new: &str) -> DiffFile {
         assert_ne!(old, new, "fixture must contain a change");
         let temp_dir = tempfile::tempdir().unwrap();
@@ -549,6 +650,7 @@ mod tests {
             &repo,
             &DiffWhitespaceMode::Normal,
             true,
+            crate::config::DEFAULT_DIFF_CONTEXT,
             &SyntaxHighlighter::default(),
         )
         .unwrap();
@@ -678,6 +780,7 @@ mod tests {
             &range.commit_ids,
             &DiffWhitespaceMode::Normal,
             true,
+            crate::config::DEFAULT_DIFF_CONTEXT,
             &SyntaxHighlighter::default(),
         )
         .expect("an empty commit range must still show working-tree changes");
@@ -713,6 +816,7 @@ mod tests {
             &repo,
             &DiffWhitespaceMode::Normal,
             true,
+            crate::config::DEFAULT_DIFF_CONTEXT,
             &SyntaxHighlighter::default(),
         )
         .expect("failed to get diff");
@@ -747,6 +851,7 @@ mod tests {
             &repo,
             &DiffWhitespaceMode::Normal,
             true,
+            crate::config::DEFAULT_DIFF_CONTEXT,
             &SyntaxHighlighter::default(),
         )
         .expect("failed to get diff");
@@ -784,11 +889,22 @@ mod tests {
 
         let highlighter = SyntaxHighlighter::default();
 
-        let unstaged = get_unstaged_diff(&repo, &DiffWhitespaceMode::Normal, true, &highlighter)
-            .expect("unstaged diff failed");
+        let unstaged = get_unstaged_diff(
+            &repo,
+            &DiffWhitespaceMode::Normal,
+            true,
+            crate::config::DEFAULT_DIFF_CONTEXT,
+            &highlighter,
+        )
+        .expect("unstaged diff failed");
         assert_eq!(unstaged.len(), 1);
         assert!(matches!(
-            get_staged_diff(&repo, &DiffWhitespaceMode::Normal, &highlighter),
+            get_staged_diff(
+                &repo,
+                &DiffWhitespaceMode::Normal,
+                crate::config::DEFAULT_DIFF_CONTEXT,
+                &highlighter
+            ),
             Err(TuicrError::NoChanges)
         ));
 
@@ -798,11 +914,22 @@ mod tests {
             .expect("failed to add file to index");
         index.write().expect("failed to write index");
 
-        let staged = get_staged_diff(&repo, &DiffWhitespaceMode::Normal, &highlighter)
-            .expect("staged diff failed");
+        let staged = get_staged_diff(
+            &repo,
+            &DiffWhitespaceMode::Normal,
+            crate::config::DEFAULT_DIFF_CONTEXT,
+            &highlighter,
+        )
+        .expect("staged diff failed");
         assert_eq!(staged.len(), 1);
         assert!(matches!(
-            get_unstaged_diff(&repo, &DiffWhitespaceMode::Normal, true, &highlighter),
+            get_unstaged_diff(
+                &repo,
+                &DiffWhitespaceMode::Normal,
+                true,
+                crate::config::DEFAULT_DIFF_CONTEXT,
+                &highlighter
+            ),
             Err(TuicrError::NoChanges)
         ));
     }
@@ -822,14 +949,26 @@ mod tests {
 
         // Untracked files are excluded when include_untracked is false; the
         // tracked modification still surfaces.
-        let unstaged = get_unstaged_diff(&repo, &DiffWhitespaceMode::Normal, false, &highlighter)
-            .expect("unstaged diff failed");
+        let unstaged = get_unstaged_diff(
+            &repo,
+            &DiffWhitespaceMode::Normal,
+            false,
+            crate::config::DEFAULT_DIFF_CONTEXT,
+            &highlighter,
+        )
+        .expect("unstaged diff failed");
         assert_eq!(unstaged.len(), 1);
         assert_eq!(unstaged[0].display_path(), Path::new("file.txt"));
 
         // The default keeps surfacing untracked files as additions.
-        let unstaged = get_unstaged_diff(&repo, &DiffWhitespaceMode::Normal, true, &highlighter)
-            .expect("unstaged diff failed");
+        let unstaged = get_unstaged_diff(
+            &repo,
+            &DiffWhitespaceMode::Normal,
+            true,
+            crate::config::DEFAULT_DIFF_CONTEXT,
+            &highlighter,
+        )
+        .expect("unstaged diff failed");
         assert_eq!(unstaged.len(), 2);
     }
 
@@ -845,11 +984,23 @@ mod tests {
         let highlighter = SyntaxHighlighter::default();
 
         assert!(matches!(
-            get_unstaged_diff(&repo, &DiffWhitespaceMode::Normal, false, &highlighter),
+            get_unstaged_diff(
+                &repo,
+                &DiffWhitespaceMode::Normal,
+                false,
+                crate::config::DEFAULT_DIFF_CONTEXT,
+                &highlighter
+            ),
             Err(TuicrError::NoChanges)
         ));
         assert!(matches!(
-            get_working_tree_diff(&repo, &DiffWhitespaceMode::Normal, false, &highlighter),
+            get_working_tree_diff(
+                &repo,
+                &DiffWhitespaceMode::Normal,
+                false,
+                crate::config::DEFAULT_DIFF_CONTEXT,
+                &highlighter
+            ),
             Err(TuicrError::NoChanges)
         ));
     }
@@ -890,6 +1041,7 @@ mod tests {
             &repo,
             &DiffWhitespaceMode::Normal,
             true,
+            crate::config::DEFAULT_DIFF_CONTEXT,
             &SyntaxHighlighter::default(),
         )
         .expect("unborn HEAD should produce a diff against an empty tree");
@@ -914,6 +1066,7 @@ mod tests {
             &repo,
             &DiffWhitespaceMode::IgnoreAll,
             true,
+            crate::config::DEFAULT_DIFF_CONTEXT,
             &SyntaxHighlighter::default(),
         )
         .expect("whitespace-only edit may surface as a no-op diff file");
@@ -927,6 +1080,7 @@ mod tests {
             &repo,
             &DiffWhitespaceMode::IgnoreAll,
             true,
+            crate::config::DEFAULT_DIFF_CONTEXT,
             &SyntaxHighlighter::default(),
         )
         .expect("non-whitespace edit should still produce a diff");
@@ -953,6 +1107,7 @@ mod tests {
             &repo,
             &DiffWhitespaceMode::IgnoreAll,
             true,
+            crate::config::DEFAULT_DIFF_CONTEXT,
             &SyntaxHighlighter::default(),
         )
         .expect("mode-only edit should still produce a diff");
@@ -1348,13 +1503,24 @@ mod tests {
         index.add_path(Path::new("app.py")).unwrap();
         index.write().unwrap();
 
-        let files = get_working_tree_diff(&repo, &auto_mode(), true, &SyntaxHighlighter::default())
-            .expect("unborn HEAD auto diff");
+        let files = get_working_tree_diff(
+            &repo,
+            &auto_mode(),
+            true,
+            crate::config::DEFAULT_DIFF_CONTEXT,
+            &SyntaxHighlighter::default(),
+        )
+        .expect("unborn HEAD auto diff");
         assert_visible(&files, "data.json", "unborn");
         assert_visible(&files, "app.py", "unborn");
 
-        let staged = get_staged_diff(&repo, &auto_mode(), &SyntaxHighlighter::default())
-            .expect("unborn staged auto diff");
+        let staged = get_staged_diff(
+            &repo,
+            &auto_mode(),
+            crate::config::DEFAULT_DIFF_CONTEXT,
+            &SyntaxHighlighter::default(),
+        )
+        .expect("unborn staged auto diff");
         assert_visible(&staged, "data.json", "unborn staged");
 
         let (repo, ids) = setup_mixed_whitespace_git_repo();

@@ -47,6 +47,9 @@ pub struct GitCliBackend {
     fsmonitor: bool,
     whitespace_mode: DiffWhitespaceMode,
     include_untracked: bool,
+    /// Unchanged lines kept around each change; `GitBackend` sets it from
+    /// `VcsDiffOptions` after discovery.
+    pub(super) context_lines: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -91,6 +94,7 @@ impl GitCliBackend {
             fsmonitor,
             whitespace_mode,
             include_untracked,
+            context_lines: crate::config::DEFAULT_DIFF_CONTEXT,
         })
     }
 
@@ -150,6 +154,9 @@ impl GitCliBackend {
         if comparison.ignores_all() {
             args.insert(1, "--ignore-all-space".to_string());
         }
+        // The context width is what decides whether two nearby changes share a
+        // hunk, so it is the knob `diff_context` turns.
+        args.insert(1, format!("-U{}", self.context_lines));
         let mut files = match run_git_diff_command(
             &self.root_path,
             args,
@@ -1488,6 +1495,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::DEFAULT_DIFF_CONTEXT;
     use crate::vcs::git::{diff, repository};
 
     fn git(workdir: &Path, args: &[&str]) {
@@ -2094,21 +2102,39 @@ mod tests {
         assert_eq!(
             summarize_files(cli_backend.get_working_tree_diff(&highlighter).unwrap()),
             summarize_files(
-                diff::get_working_tree_diff(&repo, &DiffWhitespaceMode::Normal, true, &highlighter)
-                    .unwrap()
+                diff::get_working_tree_diff(
+                    &repo,
+                    &DiffWhitespaceMode::Normal,
+                    true,
+                    DEFAULT_DIFF_CONTEXT,
+                    &highlighter,
+                )
+                .unwrap()
             )
         );
         assert_eq!(
             summarize_files(cli_backend.get_staged_diff(&highlighter).unwrap()),
             summarize_files(
-                diff::get_staged_diff(&repo, &DiffWhitespaceMode::Normal, &highlighter).unwrap()
+                diff::get_staged_diff(
+                    &repo,
+                    &DiffWhitespaceMode::Normal,
+                    DEFAULT_DIFF_CONTEXT,
+                    &highlighter,
+                )
+                .unwrap()
             )
         );
         assert_eq!(
             summarize_files(cli_backend.get_unstaged_diff(&highlighter).unwrap()),
             summarize_files(
-                diff::get_unstaged_diff(&repo, &DiffWhitespaceMode::Normal, true, &highlighter)
-                    .unwrap()
+                diff::get_unstaged_diff(
+                    &repo,
+                    &DiffWhitespaceMode::Normal,
+                    true,
+                    DEFAULT_DIFF_CONTEXT,
+                    &highlighter,
+                )
+                .unwrap()
             )
         );
         assert_eq!(
@@ -2131,6 +2157,7 @@ mod tests {
                         RevisionDiffTarget::CommitList,
                     ),
                     &DiffWhitespaceMode::Normal,
+                    DEFAULT_DIFF_CONTEXT,
                     &highlighter,
                 )
                 .unwrap()
@@ -2148,7 +2175,8 @@ mod tests {
                     &[ids[1].clone()],
                     &DiffWhitespaceMode::Normal,
                     true,
-                    &highlighter
+                    DEFAULT_DIFF_CONTEXT,
+                    &highlighter,
                 )
                 .unwrap()
             )
@@ -2223,6 +2251,7 @@ mod tests {
             &repo,
             &libgit2_range,
             &DiffWhitespaceMode::Normal,
+            DEFAULT_DIFF_CONTEXT,
             &highlighter,
         )
         .expect("failed to get libgit2 range diff");

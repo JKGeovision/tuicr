@@ -2294,6 +2294,7 @@ mod tests {
                 &self.repo,
                 &self.whitespace_mode,
                 true,
+                crate::config::DEFAULT_DIFF_CONTEXT,
                 highlighter,
             )
         }
@@ -2507,6 +2508,7 @@ mod tests {
             pr_comments_visibility: None,
             git_backend_preference: GitBackendPreference::Cli,
             diff_whitespace_mode: mode.clone(),
+            diff_context: 1,
             commit_selection: CommitSelectionStart::All,
             pr_target: None,
             pr_current_branch: false,
@@ -2519,6 +2521,7 @@ mod tests {
         assert_eq!(captured.git_backend_preference, GitBackendPreference::Cli);
         assert_eq!(captured.diff_whitespace_mode, mode);
         assert_eq!(captured.clone().diff_whitespace_mode, mode);
+        assert_eq!(captured.diff_options().context_lines, 1);
     }
 
     #[test]
@@ -2533,6 +2536,7 @@ mod tests {
             staged_markers: false,
             git_backend_preference: GitBackendPreference::Libgit2,
             diff_whitespace_mode: mode.clone(),
+            diff_context: crate::config::DEFAULT_DIFF_CONTEXT,
         };
         let vcs = policy_vcs(repo, captured.diff_whitespace_mode.clone());
         let highlighter = SyntaxHighlighter::default();
