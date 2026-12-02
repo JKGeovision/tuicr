@@ -431,6 +431,149 @@ mod tests {
     }
 
     #[test]
+    fn stages_only_the_hunk_overlapping_the_span() {
+        let dir = repo(&[("f.txt", &numbered(1..=30))]);
+        let edited = numbered(1..=30)
+            .replace("line 3\n", "line 3 changed\n")
+            .replace("line 25\n", "line 25 changed\n");
+        fs::write(dir.path().join("f.txt"), &edited).unwrap();
+
+        let outcome = apply_hunk_selection(
+            dir.path(),
+            Path::new("f.txt"),
+            None,
+            &[HunkSpan::Lines { first: 1, last: 6 }],
+            HunkDirection::Stage,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, HunkOutcome::Hunks(1));
+        let index = index_blob(dir.path(), "f.txt");
+        assert!(index.contains("line 3 changed"));
+        assert!(!index.contains("line 25 changed"));
+    }
+
+    #[test]
+    fn stages_a_later_hunk_after_skipping_an_earlier_one_that_shifts_lines() {
+        let dir = repo(&[("f.txt", &numbered(1..=30))]);
+        let edited = numbered(1..=30)
+            .replace("line 2\n", "line 2\nnew a\nnew b\nnew c\n")
+            .replace("line 20\n", "")
+            .replace("line 28\n", "line 28\ntail\n");
+        fs::write(dir.path().join("f.txt"), &edited).unwrap();
+
+        // Worktree lines: "line 28" is now line 30, "tail" line 31.
+        let outcome = apply_hunk_selection(
+            dir.path(),
+            Path::new("f.txt"),
+            None,
+            &[HunkSpan::Lines {
+                first: 28,
+                last: 33,
+            }],
+            HunkDirection::Stage,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, HunkOutcome::Hunks(1));
+        let expected = numbered(1..=30).replace("line 28\n", "line 28\ntail\n");
+        assert_eq!(index_blob(dir.path(), "f.txt"), expected);
+    }
+
+    #[test]
+    fn stages_a_pure_deletion_next_to_the_span() {
+        let dir = repo(&[("f.txt", &numbered(1..=10))]);
+        fs::write(
+            dir.path().join("f.txt"),
+            numbered(1..=10).replace("line 5\n", ""),
+        )
+        .unwrap();
+
+        let outcome = apply_hunk_selection(
+            dir.path(),
+            Path::new("f.txt"),
+            None,
+            &[HunkSpan::Lines { first: 2, last: 7 }],
+            HunkDirection::Stage,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, HunkOutcome::Hunks(1));
+        assert!(!index_blob(dir.path(), "f.txt").contains("line 5\n"));
+    }
+
+    #[test]
+    fn keeps_missing_newline_markers_when_staging() {
+        let dir = repo(&[("f.txt", "a\nb")]);
+        fs::write(dir.path().join("f.txt"), "a\nB").unwrap();
+
+        apply_hunk_selection(
+            dir.path(),
+            Path::new("f.txt"),
+            None,
+            &[HunkSpan::Lines { first: 1, last: 2 }],
+            HunkDirection::Stage,
+        )
+        .unwrap();
+        assert_eq!(index_blob(dir.path(), "f.txt"), "a\nB");
+    }
+
+    #[test]
+    fn stages_new_files_whole() {
+        let dir = repo(&[("base.txt", "x\n")]);
+        fs::write(dir.path().join("new.txt"), "one\ntwo\n").unwrap();
+
+        let staged = apply_hunk_selection(
+            dir.path(),
+            Path::new("new.txt"),
+            None,
+            &[HunkSpan::Lines { first: 1, last: 2 }],
+            HunkDirection::Stage,
+        )
+        .unwrap();
+        assert_eq!(staged, HunkOutcome::WholeFile);
+        assert_eq!(index_blob(dir.path(), "new.txt"), "one\ntwo\n");
+    }
+
+    #[test]
+    fn reports_nothing_when_no_hunk_overlaps_while_staging() {
+        let dir = repo(&[("f.txt", &numbered(1..=30))]);
+        fs::write(
+            dir.path().join("f.txt"),
+            numbered(1..=30).replace("line 25\n", "changed\n"),
+        )
+        .unwrap();
+
+        let outcome = apply_hunk_selection(
+            dir.path(),
+            Path::new("f.txt"),
+            None,
+            &[HunkSpan::Lines { first: 1, last: 5 }],
+            HunkDirection::Stage,
+        )
+        .unwrap();
+        assert_eq!(outcome, HunkOutcome::Nothing);
+        assert_eq!(index_blob(dir.path(), "f.txt"), numbered(1..=30));
+    }
+
+    #[test]
+    fn handles_paths_with_spaces_when_staging() {
+        let dir = repo(&[("my file.txt", "a\nb\n")]);
+        fs::write(dir.path().join("my file.txt"), "a\nB\n").unwrap();
+
+        let outcome = apply_hunk_selection(
+            dir.path(),
+            Path::new("my file.txt"),
+            None,
+            &[HunkSpan::Lines { first: 1, last: 2 }],
+            HunkDirection::Stage,
+        )
+        .unwrap();
+        assert_eq!(outcome, HunkOutcome::Hunks(1));
+        assert_eq!(index_blob(dir.path(), "my file.txt"), "a\nB\n");
+    }
+
+    #[test]
     fn unstages_only_the_selected_hunk() {
         let dir = repo(&[("f.txt", &numbered(1..=30))]);
         let edited = numbered(1..=30)
@@ -515,7 +658,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_missing_newline_markers() {
+    fn keeps_missing_newline_markers_when_unstaging() {
         let dir = repo(&[("f.txt", "a\nb")]);
         fs::write(dir.path().join("f.txt"), "a\nB").unwrap();
         git(dir.path(), &["add", "."]);
@@ -556,7 +699,7 @@ mod tests {
     }
 
     #[test]
-    fn reports_nothing_when_no_hunk_overlaps() {
+    fn reports_nothing_when_no_hunk_overlaps_while_unstaging() {
         let dir = repo(&[("f.txt", &numbered(1..=30))]);
         fs::write(
             dir.path().join("f.txt"),
@@ -578,7 +721,7 @@ mod tests {
     }
 
     #[test]
-    fn handles_paths_with_spaces() {
+    fn handles_paths_with_spaces_when_unstaging() {
         let dir = repo(&[("my file.txt", "a\nb\n")]);
         fs::write(dir.path().join("my file.txt"), "a\nB\n").unwrap();
         git(dir.path(), &["add", "."]);

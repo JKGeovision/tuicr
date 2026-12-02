@@ -114,6 +114,61 @@ impl App {
         self.reload_after_index_change("unstaging");
     }
 
+    /// Whether `:stage all` and `:stage hunks` apply: the review's new side is
+    /// the worktree.
+    pub fn can_stage_hunks(&self) -> bool {
+        self.diff_source.includes_worktree_changes()
+    }
+
+    /// `:stage all`: stages every file of the review, whatever its marks.
+    pub fn stage_all_files(&mut self) {
+        if !self.can_stage_hunks() {
+            self.set_error("Staging only available when the review includes worktree changes");
+            return;
+        }
+        let paths = self.staged_index_paths_of_diff();
+        if paths.is_empty() {
+            self.set_warning("No files to stage");
+            return;
+        }
+        for group in &paths {
+            for path in group {
+                if let Err(error) = self.vcs.stage_file(path) {
+                    self.set_error(format!("Failed to stage {}: {error}", path.display()));
+                    return;
+                }
+            }
+        }
+        self.set_message(format!("Staged all {} file(s)", paths.len()));
+        self.reload_after_index_change("staging");
+    }
+
+    /// The index paths of every file in the review: its own path, plus the
+    /// source path of a rename, which carries its own index entry.
+    fn staged_index_paths_of_diff(&self) -> Vec<Vec<PathBuf>> {
+        self.diff_files
+            .iter()
+            .filter(|file| !file.is_commit_message)
+            .map(|file| {
+                let path = file.display_path();
+                let old_path = file
+                    .old_path
+                    .clone()
+                    .filter(|old| old != path && file.status == FileStatus::Renamed);
+                std::iter::once(path.clone()).chain(old_path).collect()
+            })
+            .collect()
+    }
+
+    /// `:stage hunks`: stages the changes of every hunk marked reviewed with `R`.
+    pub fn stage_reviewed_hunks(&mut self) {
+        if !self.can_stage_hunks() {
+            self.set_error("Staging only available when the review includes worktree changes");
+            return;
+        }
+        self.apply_reviewed_hunks(HunkDirection::Stage);
+    }
+
     /// Whether `:unstage hunks` applies: the review's old side is HEAD.
     pub fn can_unstage_hunks(&self) -> bool {
         matches!(
