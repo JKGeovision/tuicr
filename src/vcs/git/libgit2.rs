@@ -273,6 +273,16 @@ impl VcsBackend for Libgit2Backend {
         })?;
         super::push::push_current(workdir)
     }
+
+    fn pull_current(&self) -> Result<crate::vcs::traits::PullOutcome> {
+        // Pulling runs `git` on both backends for the same reason pushing does:
+        // remotes, credentials and merge configuration behave as on the command
+        // line.
+        let workdir = self.repo.workdir().ok_or_else(|| {
+            TuicrError::UnsupportedOperation("Pulling needs a working tree".into())
+        })?;
+        super::pull::pull_current(workdir)
+    }
 }
 
 #[cfg(test)]

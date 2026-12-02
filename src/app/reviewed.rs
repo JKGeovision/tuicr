@@ -144,6 +144,45 @@ impl App {
         }
     }
 
+    /// Pulls the reviewed branch, then reloads the diff: HEAD moved, so what
+    /// the review shows against it changed with it.
+    pub fn pull_current(&mut self) {
+        if !self.can_commit() {
+            self.set_error("Pulling only available when reviewing local changes");
+            return;
+        }
+        use crate::vcs::traits::PullOutcome;
+        match self.vcs.pull_current() {
+            Ok(PullOutcome::Pulled {
+                branch: _,
+                upstream,
+                commits,
+            }) => {
+                self.set_message(format!("Pulled {commits} commit(s) from {upstream}"));
+                self.reload_after_index_change("pull");
+            }
+            Ok(PullOutcome::AlreadyUpToDate { branch, upstream }) => {
+                // Not "already matches": the branch can be ahead here, which is
+                // exactly when a push is what comes next.
+                self.set_warning(format!("{branch} had nothing new to pull from {upstream}"));
+            }
+            Ok(PullOutcome::NoUpstream { branch }) => self.set_error(format!(
+                "{branch} has no upstream — pull once with: git pull origin {branch}"
+            )),
+            Ok(PullOutcome::DetachedHead) => {
+                self.set_error("Cannot pull onto a detached HEAD (check out a branch first)");
+            }
+            Err(error) => {
+                // A refused merge still changes things: git leaves conflict
+                // entries in the index and often moves HEAD partway, so the
+                // review has to look at the new state even here. The pull's own
+                // reason stays the visible message.
+                self.reload_after_index_change("pull");
+                self.set_error(format!("Failed to pull: {error}"));
+            }
+        }
+    }
+
     /// Reloads the review after the index or HEAD moved, emptying it when no
     /// changes are left. `action` names the operation in a failure message.
     fn reload_after_index_change(&mut self, action: &str) {

@@ -406,6 +406,15 @@ pub trait VcsBackend: Send {
             "Pushing not supported for this VCS".into(),
         ))
     }
+
+    /// Bring the current branch up to date with the upstream it already
+    /// tracks, like a bare `git pull`. How a divergence is reconciled stays
+    /// with git and the user's own configuration.
+    fn pull_current(&self) -> Result<PullOutcome> {
+        Err(crate::error::TuicrError::UnsupportedOperation(
+            "Pulling not supported for this VCS".into(),
+        ))
+    }
 }
 
 /// What a [`VcsBackend::push_current`] call ended up doing.
@@ -429,6 +438,23 @@ pub enum PushOutcome {
     /// The branch tracks no upstream, so there is nowhere to push to.
     NoUpstream { branch: String },
     /// HEAD is detached, so there is no branch to push.
+    DetachedHead,
+}
+
+/// What a [`VcsBackend::pull_current`] call ended up doing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PullOutcome {
+    /// `commits` new commits arrived from `upstream`.
+    Pulled {
+        branch: String,
+        upstream: String,
+        commits: usize,
+    },
+    /// The remote had nothing the branch did not already have.
+    AlreadyUpToDate { branch: String, upstream: String },
+    /// The branch tracks no upstream, so there is nothing to pull from.
+    NoUpstream { branch: String },
+    /// HEAD is detached, so there is no branch to pull onto.
     DetachedHead,
 }
 

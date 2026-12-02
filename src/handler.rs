@@ -98,6 +98,7 @@ const COMMAND_SPECS: &[CommandSpec] = &[
     CommandSpec::new(&["stage"], CommandKind::Stage),
     CommandSpec::new(&["commit"], CommandKind::Commit),
     CommandSpec::new(&["push"], CommandKind::Push),
+    CommandSpec::new(&["pull"], CommandKind::Pull),
     CommandSpec::new(
         &["commits", "targets"],
         CommandKind::Targets(TargetTab::Local),
@@ -192,6 +193,7 @@ enum CommandKind {
     Stage,
     Commit,
     Push,
+    Pull,
     Targets(TargetTab),
     SubmitPicker,
     Submit(SubmitEvent),
@@ -1629,6 +1631,10 @@ fn dispatch_command(app: &mut App, kind: CommandKind) -> CommandAfterDispatch {
         }
         CommandKind::Push => {
             app.push_current();
+            CommandAfterDispatch::ExitCommandMode
+        }
+        CommandKind::Pull => {
+            app.pull_current();
             CommandAfterDispatch::ExitCommandMode
         }
         CommandKind::Targets(tab) => {

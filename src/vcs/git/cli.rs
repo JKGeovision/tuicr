@@ -499,6 +499,10 @@ impl VcsBackend for GitCliBackend {
     fn push_current(&self) -> Result<crate::vcs::traits::PushOutcome> {
         super::push::push_current(&self.root_path)
     }
+
+    fn pull_current(&self) -> Result<crate::vcs::traits::PullOutcome> {
+        super::pull::pull_current(&self.root_path)
+    }
 }
 
 fn strings<const N: usize>(args: [&str; N]) -> Vec<String> {

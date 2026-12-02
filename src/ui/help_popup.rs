@@ -933,6 +933,13 @@ pub fn render_help(frame: &mut Frame, app: &mut App) {
         ]),
         Line::from(vec![
             Span::styled(
+                "  :pull     ",
+                Style::default().add_modifier(Modifier::BOLD),
+            ),
+            Span::raw("Pull the branch from its upstream"),
+        ]),
+        Line::from(vec![
+            Span::styled(
                 "  :diff     ",
                 Style::default().add_modifier(Modifier::BOLD),
             ),
