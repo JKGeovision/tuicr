@@ -275,6 +275,53 @@ impl App {
             .collect()
     }
 
+    /// Whether a commit can be created from the current review target: any
+    /// local review, since only the index and HEAD move. A PR or a pure
+    /// commit-range review has no index of its own to commit.
+    pub fn can_commit(&self) -> bool {
+        matches!(
+            self.diff_source,
+            DiffSource::WorkingTree
+                | DiffSource::Staged
+                | DiffSource::Unstaged
+                | DiffSource::StagedAndUnstaged
+                | DiffSource::StagedUnstagedAndCommits(_)
+        )
+    }
+
+    /// `:commit <message>`: commits what is staged, like `git commit -m`,
+    /// leaving the working tree and the reviewed marks alone. An empty
+    /// `message` only reports the usage, so a bare `:commit` is harmless.
+    pub fn commit_staged(&mut self, message: &str) {
+        if !self.can_commit() {
+            self.set_error("Committing only available when reviewing local changes");
+            return;
+        }
+        let message = message.trim();
+        if message.is_empty() {
+            self.set_error("Usage: :commit <message> — commits what is staged");
+            return;
+        }
+        let outcome = match self.vcs.commit_staged(message) {
+            Ok(Some(outcome)) => outcome,
+            Ok(None) => {
+                self.set_warning("Nothing staged to commit (:stage, or mark files with r first)");
+                return;
+            }
+            Err(error) => {
+                self.set_error(format!("Failed to commit: {error}"));
+                return;
+            }
+        };
+        self.set_message(format!(
+            "Committed {} ({} file(s))",
+            outcome.short_sha, outcome.files
+        ));
+        self.reload_after_index_change("committing");
+    }
+
+    /// Reloads the review after the index or HEAD moved, emptying it when no
+    /// changes are left. `action` names the operation in a failure message.
     fn reload_after_index_change(&mut self, action: &str) {
         match self.reload_diff_files() {
             Err(TuicrError::NoChanges) => {

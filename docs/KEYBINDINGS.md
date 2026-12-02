@@ -304,6 +304,7 @@ In command mode,
 | `:unstage` | Unstage reviewed files, keeping working-tree edits (local reviews only) |
 | `:unstage all` | Unstage everything in the index, keeping working-tree edits |
 | `:unstage hunks` | Take the changes of every hunk marked reviewed with `R` out of the index (Git; staged, staged + unstaged, or working-tree reviews) |
+| `:commit <message>` | Commit what is staged, like `git commit -m` (local reviews; a bare `:commit` only prints this usage) |
 | `:vim` (`:set vim!`) / `:novim` (`:set novim`) / `:set vim` | Toggle / disable / enable vim modal editing in the comment box (overrides `comment_vim`) |
 | `:commits` (`:targets`) | Select commits to review |
 | `:prs` | Open the review target selector on Pull Requests |
@@ -377,6 +378,14 @@ original range: `:e` refreshes only its staged/unstaged rows.
 ask first and `ZZ` copies without asking. Set `copy_on_quit = "always"` to never be asked, or
 `copy_on_quit = "never"` to quit without copying, for example when an agent reads the comments
 through `tuicr review`. `--stdout` always exports to stdout regardless of this setting.
+
+`:commit <message>` commits what the index already holds, exactly like `git commit -m`, so
+`:stage` followed by `:commit` turns a reviewed slice of the diff into a commit. Unstaged
+edits stay unstaged, reviewed marks are kept, hooks and commit signing run as they would on
+the command line, and the review reloads once the commit exists; the message bar reports the
+short SHA and how many files it touched. It is offered only on local reviews, because a PR or
+a commit-range review has no index of its own, and nothing is committed when the index
+matches `HEAD`.
 
 The summary replaces the diff while leaving the file sidebar visible when it is open. The first
 pending comment is selected when the summary opens. Use `j`/`k` to select the next

@@ -511,6 +511,10 @@ impl VcsBackend for GitCliBackend {
     ) -> Result<crate::vcs::traits::HunkOutcome> {
         super::hunk_staging::apply_hunk_selection(&self.root_path, path, old_path, spans, direction)
     }
+
+    fn commit_staged(&self, message: &str) -> Result<Option<crate::vcs::traits::CommitOutcome>> {
+        super::commit::commit_staged(&self.root_path, message)
+    }
 }
 
 fn run_git_reset(root: &Path, path: Option<&Path>) -> Result<()> {
