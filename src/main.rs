@@ -215,6 +215,12 @@ fn main() -> anyhow::Result<()> {
         .and_then(|cfg| cfg.include_untracked)
         .unwrap_or(true);
 
+    let diff_context = config_outcome
+        .config
+        .as_ref()
+        .and_then(|cfg| cfg.diff_context)
+        .unwrap_or(tuicr::config::DEFAULT_DIFF_CONTEXT);
+
     let repo_url_override = match cli_args.remote.as_deref() {
         Some(name) => {
             let vcs = tuicr::vcs::GitBackend::discover(
@@ -222,6 +228,7 @@ fn main() -> anyhow::Result<()> {
                 tuicr::vcs::VcsDiffOptions {
                     whitespace_mode: diff_whitespace_mode.clone(),
                     include_untracked,
+                    context_lines: diff_context,
                 },
             )?;
             Some(tuicr::forge::resolve_remote_repository(&vcs, name)?)
@@ -289,6 +296,7 @@ fn main() -> anyhow::Result<()> {
                 pr_comments_visibility,
                 git_backend_preference,
                 diff_whitespace_mode,
+                diff_context,
                 include_untracked,
                 staged_markers: config_outcome
                     .config

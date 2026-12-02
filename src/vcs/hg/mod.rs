@@ -36,11 +36,14 @@ fn summary_and_body(desc: &str) -> (String, Option<String>) {
 pub struct HgBackend {
     info: VcsInfo,
     whitespace_mode: DiffWhitespaceMode,
+    /// Unchanged lines `hg diff --unified` keeps around each change, which is
+    /// what decides how close two changes have to be to share a hunk.
+    context_lines: usize,
 }
 
 impl HgBackend {
     /// Discover a Mercurial repository from the current directory
-    pub fn discover(whitespace_mode: DiffWhitespaceMode) -> Result<Self> {
+    pub fn discover(whitespace_mode: DiffWhitespaceMode, context_lines: usize) -> Result<Self> {
         // Use `hg root` to find the repository root
         // This handles being called from subdirectories
         let root_output = Command::new("hg")
@@ -54,11 +57,17 @@ impl HgBackend {
 
         let root_path = PathBuf::from(String::from_utf8_lossy(&root_output.stdout).trim());
 
-        Self::from_path(root_path, whitespace_mode)
+        let mut backend = Self::from_path(root_path, whitespace_mode)?;
+        backend.context_lines = context_lines;
+        Ok(backend)
     }
 
     /// Discover a Mercurial repository from `path` rather than the current directory.
-    pub(crate) fn discover_from(path: &Path, whitespace_mode: DiffWhitespaceMode) -> Result<Self> {
+    pub(crate) fn discover_from(
+        path: &Path,
+        whitespace_mode: DiffWhitespaceMode,
+        context_lines: usize,
+    ) -> Result<Self> {
         let root_output = Command::new("hg")
             .args(["root"])
             .current_dir(path)
@@ -71,7 +80,9 @@ impl HgBackend {
 
         let root_path = PathBuf::from(String::from_utf8_lossy(&root_output.stdout).trim());
 
-        Self::from_path(root_path, whitespace_mode)
+        let mut backend = Self::from_path(root_path, whitespace_mode)?;
+        backend.context_lines = context_lines;
+        Ok(backend)
     }
 
     /// Create backend from a known path (used by discover and tests)
@@ -98,6 +109,7 @@ impl HgBackend {
         Ok(Self {
             info,
             whitespace_mode,
+            context_lines: crate::config::DEFAULT_DIFF_CONTEXT,
         })
     }
 
@@ -129,9 +141,13 @@ impl HgBackend {
         comparison: WhitespaceComparison,
         _highlighter: &SyntaxHighlighter,
     ) -> Result<Vec<DiffFile>> {
+        // The context width is what decides whether two nearby changes share a
+        // hunk, so it is the knob `diff_context` turns.
+        let unified = format!("--unified={}", self.context_lines);
         let args = Self::diff_args(comparison, diff_args);
         let mut patch_args: Vec<&str> = args.iter().copied().collect();
         patch_args.insert(1, "--git");
+        patch_args.insert(1, &unified);
         let patch = run_hg_command(&self.info.root_path, &patch_args)?;
         if patch.trim().is_empty() {
             return Err(TuicrError::NoChanges);

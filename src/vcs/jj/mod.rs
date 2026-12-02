@@ -36,11 +36,14 @@ fn summary_and_body(desc: &str) -> (String, Option<String>) {
 pub struct JjBackend {
     info: VcsInfo,
     whitespace_mode: DiffWhitespaceMode,
+    /// Unchanged lines `jj diff --context` keeps around each change, which is
+    /// what decides how close two changes have to be to share a hunk.
+    context_lines: usize,
 }
 
 impl JjBackend {
     /// Discover a Jujutsu repository from the current directory
-    pub fn discover(whitespace_mode: DiffWhitespaceMode) -> Result<Self> {
+    pub fn discover(whitespace_mode: DiffWhitespaceMode, context_lines: usize) -> Result<Self> {
         // Use `jj root` to find the repository root
         // This handles being called from subdirectories
         let root_output = Command::new("jj")
@@ -54,11 +57,17 @@ impl JjBackend {
 
         let root_path = PathBuf::from(String::from_utf8_lossy(&root_output.stdout).trim());
 
-        Self::from_path(root_path, whitespace_mode)
+        let mut backend = Self::from_path(root_path, whitespace_mode)?;
+        backend.context_lines = context_lines;
+        Ok(backend)
     }
 
     /// Discover a Jujutsu repository from `path` rather than the current directory.
-    pub(crate) fn discover_from(path: &Path, whitespace_mode: DiffWhitespaceMode) -> Result<Self> {
+    pub(crate) fn discover_from(
+        path: &Path,
+        whitespace_mode: DiffWhitespaceMode,
+        context_lines: usize,
+    ) -> Result<Self> {
         let root_output = Command::new("jj")
             .args(["root", "--color=never"])
             .current_dir(path)
@@ -71,7 +80,9 @@ impl JjBackend {
 
         let root_path = PathBuf::from(String::from_utf8_lossy(&root_output.stdout).trim());
 
-        Self::from_path(root_path, whitespace_mode)
+        let mut backend = Self::from_path(root_path, whitespace_mode)?;
+        backend.context_lines = context_lines;
+        Ok(backend)
     }
 
     /// Create backend from a known path (used by discover and tests)
@@ -133,6 +144,7 @@ impl JjBackend {
         Ok(Self {
             info,
             whitespace_mode,
+            context_lines: crate::config::DEFAULT_DIFF_CONTEXT,
         })
     }
 
@@ -183,7 +195,11 @@ impl JjBackend {
             return Err(TuicrError::NoChanges);
         }
 
+        // The context width is what decides whether two nearby changes share a
+        // hunk, so it is the knob `diff_context` turns.
+        let context = format!("--context={}", self.context_lines);
         let mut patch_args: Vec<&str> = args.iter().copied().collect();
+        patch_args.insert(1, &context);
         patch_args.extend(["--git", "--ignore-working-copy"]);
         let patch = run_jj_command(&self.info.root_path, patch_args)?;
         let patches = pair_metadata_with_patch(metadata, patch.as_bytes())?;

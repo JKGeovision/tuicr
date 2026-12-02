@@ -1,6 +1,7 @@
 use std::{fs, path::Path};
 
 use crate::{
+    config::DEFAULT_DIFF_CONTEXT,
     model::{DiffFile, FileStatus, LineOrigin},
     syntax::SyntaxHighlighter,
     vcs::{
@@ -85,9 +86,13 @@ fn read_view(repo: &Repository, view: View, base: &str) -> Vec<DiffFile> {
     let mode = DiffWhitespaceMode::Normal;
     let highlighter = SyntaxHighlighter::default();
     match view {
-        View::Staged => diff::get_staged_diff(repo, &mode, &highlighter),
-        View::Unstaged => diff::get_unstaged_diff(repo, &mode, true, &highlighter),
-        View::WorkingTree => diff::get_working_tree_diff(repo, &mode, true, &highlighter),
+        View::Staged => diff::get_staged_diff(repo, &mode, DEFAULT_DIFF_CONTEXT, &highlighter),
+        View::Unstaged => {
+            diff::get_unstaged_diff(repo, &mode, true, DEFAULT_DIFF_CONTEXT, &highlighter)
+        }
+        View::WorkingTree => {
+            diff::get_working_tree_diff(repo, &mode, true, DEFAULT_DIFF_CONTEXT, &highlighter)
+        }
         View::Commits => {
             let head = repo
                 .head()
@@ -106,6 +111,7 @@ fn read_view(repo: &Repository, view: View, base: &str) -> Vec<DiffFile> {
                     },
                 ),
                 &mode,
+                DEFAULT_DIFF_CONTEXT,
                 &highlighter,
             )
         }
@@ -114,6 +120,7 @@ fn read_view(repo: &Repository, view: View, base: &str) -> Vec<DiffFile> {
             &[base.into()],
             &mode,
             true,
+            DEFAULT_DIFF_CONTEXT,
             &highlighter,
         ),
     }
@@ -355,6 +362,7 @@ fn clean_repository_has_no_diff() {
             &repo,
             &DiffWhitespaceMode::Normal,
             true,
+            DEFAULT_DIFF_CONTEXT,
             &SyntaxHighlighter::default()
         ),
         Err(crate::error::TuicrError::NoChanges)

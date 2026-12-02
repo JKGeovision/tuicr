@@ -4810,6 +4810,7 @@ fn should_record_the_startup_vcs_options_for_cli_pr_startup() {
         staged_markers: false,
         git_backend_preference: GitBackendPreference::Cli,
         diff_whitespace_mode: DiffWhitespaceMode::IgnoreAll,
+        diff_context: crate::config::DEFAULT_DIFF_CONTEXT,
     };
 
     let app = App::from_opened_pr(
