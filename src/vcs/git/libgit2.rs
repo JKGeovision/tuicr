@@ -264,6 +264,15 @@ impl VcsBackend for Libgit2Backend {
         })?;
         super::commit::commit_staged(workdir, message)
     }
+
+    fn push_current(&self) -> Result<crate::vcs::traits::PushOutcome> {
+        // Pushing runs `git` on both backends for the same reason committing
+        // does: remotes, credentials and hooks behave as on the command line.
+        let workdir = self.repo.workdir().ok_or_else(|| {
+            TuicrError::UnsupportedOperation("Pushing needs a working tree".into())
+        })?;
+        super::push::push_current(workdir)
+    }
 }
 
 #[cfg(test)]

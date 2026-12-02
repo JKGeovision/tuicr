@@ -4,6 +4,7 @@ pub mod context;
 pub mod diff;
 pub(crate) mod drafts;
 mod libgit2;
+mod push;
 pub(crate) mod raw;
 #[cfg(test)]
 mod rename_tests;
@@ -504,6 +505,13 @@ impl VcsBackend for GitBackend {
         match self {
             Self::Libgit2(backend) => backend.commit_staged(message),
             Self::Cli(backend) => backend.commit_staged(message),
+        }
+    }
+
+    fn push_current(&self) -> Result<crate::vcs::traits::PushOutcome> {
+        match self {
+            Self::Libgit2(backend) => backend.push_current(),
+            Self::Cli(backend) => backend.push_current(),
         }
     }
 }

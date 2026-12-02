@@ -495,6 +495,10 @@ impl VcsBackend for GitCliBackend {
     fn commit_staged(&self, message: &str) -> Result<Option<crate::vcs::traits::CommitOutcome>> {
         super::commit::commit_staged(&self.root_path, message)
     }
+
+    fn push_current(&self) -> Result<crate::vcs::traits::PushOutcome> {
+        super::push::push_current(&self.root_path)
+    }
 }
 
 fn strings<const N: usize>(args: [&str; N]) -> Vec<String> {
