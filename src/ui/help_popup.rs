@@ -915,7 +915,7 @@ pub fn render_help(frame: &mut Frame, app: &mut App) {
                 "  :stage    ",
                 Style::default().add_modifier(Modifier::BOLD),
             ),
-            Span::raw("Stage reviewed files"),
+            Span::raw("Stage reviewed files (:stage all, :stage hunks)"),
         ]),
         Line::from(vec![
             Span::styled(

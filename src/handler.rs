@@ -96,6 +96,8 @@ const COMMAND_SPECS: &[CommandSpec] = &[
     CommandSpec::new(&["diff"], CommandKind::Diff),
     CommandSpec::new(&["focus", "f"], CommandKind::Focus),
     CommandSpec::new(&["stage"], CommandKind::Stage),
+    CommandSpec::new(&["stage all"], CommandKind::StageAll),
+    CommandSpec::new(&["stage hunks"], CommandKind::StageHunks),
     CommandSpec::new(&["unstage"], CommandKind::Unstage),
     CommandSpec::new(&["unstage all"], CommandKind::UnstageAll),
     CommandSpec::new(&["unstage hunks"], CommandKind::UnstageHunks),
@@ -191,6 +193,8 @@ enum CommandKind {
     Diff,
     Focus,
     Stage,
+    StageAll,
+    StageHunks,
     Unstage,
     UnstageAll,
     UnstageHunks,
@@ -1618,6 +1622,14 @@ fn dispatch_command(app: &mut App, kind: CommandKind) -> CommandAfterDispatch {
         }
         CommandKind::Stage => {
             app.stage_reviewed_files();
+            CommandAfterDispatch::ExitCommandMode
+        }
+        CommandKind::StageAll => {
+            app.stage_all_files();
+            CommandAfterDispatch::ExitCommandMode
+        }
+        CommandKind::StageHunks => {
+            app.stage_reviewed_hunks();
             CommandAfterDispatch::ExitCommandMode
         }
         CommandKind::Unstage => {
