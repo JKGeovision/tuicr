@@ -305,6 +305,7 @@ In command mode,
 | `:unstage all` | Unstage everything in the index, keeping working-tree edits |
 | `:unstage hunks` | Take the changes of every hunk marked reviewed with `R` out of the index (Git; staged, staged + unstaged, or working-tree reviews) |
 | `:commit <message>` | Commit what is staged, like `git commit -m` (local reviews; a bare `:commit` only prints this usage) |
+| `:push` | Push the reviewed branch to the upstream it tracks (local reviews; never forces) |
 | `:vim` (`:set vim!`) / `:novim` (`:set novim`) / `:set vim` | Toggle / disable / enable vim modal editing in the comment box (overrides `comment_vim`) |
 | `:commits` (`:targets`) | Select commits to review |
 | `:prs` | Open the review target selector on Pull Requests |
@@ -386,6 +387,16 @@ the command line, and the review reloads once the commit exists; the message bar
 short SHA and how many files it touched. It is offered only on local reviews, because a PR or
 a commit-range review has no index of its own, and nothing is committed when the index
 matches `HEAD`.
+
+`:push` sends the reviewed branch to the upstream it already tracks, exactly like a bare
+`git push`, so `:stage`, `:commit`, `:push` is the whole path from a reviewed slice of the diff
+to the remote. It takes no arguments and never forces: a branch without an upstream, a
+detached `HEAD`, and a push the remote rejected are each reported in the message bar — with
+the `git push -u` command to run for the first case and git's own reason for the last — and a
+branch that already matches its upstream is not pushed at all, and neither is one that is
+only behind it: that branch has nothing to send and needs `:pull` first, which is what the
+message says. Like `:commit` it is offered only on local reviews, and it leaves the review
+untouched.
 
 The summary replaces the diff while leaving the file sidebar visible when it is open. The first
 pending comment is selected when the summary opens. Use `j`/`k` to select the next

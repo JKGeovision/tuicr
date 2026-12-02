@@ -437,6 +437,38 @@ pub trait VcsBackend: Send {
             "Committing not supported for this VCS".into(),
         ))
     }
+
+    /// Push the current branch to the upstream it already tracks, like a bare
+    /// `git push`. Never forces, and never pushes anything but that branch.
+    fn push_current(&self) -> Result<PushOutcome> {
+        Err(crate::error::TuicrError::UnsupportedOperation(
+            "Pushing not supported for this VCS".into(),
+        ))
+    }
+}
+
+/// What a [`VcsBackend::push_current`] call ended up doing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PushOutcome {
+    /// `commits` new commits reached `upstream`.
+    Pushed {
+        branch: String,
+        upstream: String,
+        commits: usize,
+    },
+    /// The branch already matched its upstream, so git was not asked at all.
+    UpToDate { branch: String, upstream: String },
+    /// `behind` commits are missing locally and nothing is ahead, so there is
+    /// nothing to push and git was not asked.
+    BehindUpstream {
+        branch: String,
+        upstream: String,
+        behind: usize,
+    },
+    /// The branch tracks no upstream, so there is nowhere to push to.
+    NoUpstream { branch: String },
+    /// HEAD is detached, so there is no branch to push.
+    DetachedHead,
 }
 
 /// Whether [`VcsBackend::apply_hunks`] adds changes to the index or takes

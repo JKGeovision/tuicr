@@ -320,6 +320,44 @@ impl App {
         self.reload_after_index_change("committing");
     }
 
+    /// `:push`: sends the reviewed branch to the upstream it already tracks.
+    /// There are no arguments and no force — a rejected push is reported with
+    /// git's own reason, and resolving it stays with the user. HEAD does not
+    /// move, so the review is left alone.
+    pub fn push_current(&mut self) {
+        if !self.can_commit() {
+            self.set_error("Pushing only available when reviewing local changes");
+            return;
+        }
+        use crate::vcs::traits::PushOutcome;
+        match self.vcs.push_current() {
+            Ok(PushOutcome::Pushed {
+                branch,
+                upstream,
+                commits,
+            }) => self.set_message(format!(
+                "Pushed {commits} commit(s) to {upstream} ({branch})"
+            )),
+            Ok(PushOutcome::UpToDate { branch, upstream }) => {
+                self.set_warning(format!("{branch} already matches {upstream}"));
+            }
+            Ok(PushOutcome::BehindUpstream {
+                branch,
+                upstream,
+                behind,
+            }) => self.set_warning(format!(
+                "{branch} is {behind} commit(s) behind {upstream} and has nothing to push (:pull first)"
+            )),
+            Ok(PushOutcome::NoUpstream { branch }) => self.set_error(format!(
+                "{branch} has no upstream — push it once with: git push -u origin {branch}"
+            )),
+            Ok(PushOutcome::DetachedHead) => {
+                self.set_error("Cannot push a detached HEAD (check out a branch first)");
+            }
+            Err(error) => self.set_error(format!("Failed to push: {error}")),
+        }
+    }
+
     /// Reloads the review after the index or HEAD moved, emptying it when no
     /// changes are left. `action` names the operation in a failure message.
     fn reload_after_index_change(&mut self, action: &str) {

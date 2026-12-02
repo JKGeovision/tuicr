@@ -102,6 +102,7 @@ const COMMAND_SPECS: &[CommandSpec] = &[
     CommandSpec::new(&["unstage all"], CommandKind::UnstageAll),
     CommandSpec::new(&["unstage hunks"], CommandKind::UnstageHunks),
     CommandSpec::new(&["commit"], CommandKind::Commit),
+    CommandSpec::new(&["push"], CommandKind::Push),
     CommandSpec::new(
         &["commits", "targets"],
         CommandKind::Targets(TargetTab::Local),
@@ -200,6 +201,7 @@ enum CommandKind {
     UnstageAll,
     UnstageHunks,
     Commit,
+    Push,
     Targets(TargetTab),
     SubmitPicker,
     Submit(SubmitEvent),
@@ -1653,6 +1655,10 @@ fn dispatch_command(app: &mut App, kind: CommandKind) -> CommandAfterDispatch {
         // `:commit <message>` arrives through the argument branch instead.
         CommandKind::Commit => {
             app.commit_staged("");
+            CommandAfterDispatch::ExitCommandMode
+        }
+        CommandKind::Push => {
+            app.push_current();
             CommandAfterDispatch::ExitCommandMode
         }
         CommandKind::Targets(tab) => {

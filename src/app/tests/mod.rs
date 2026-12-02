@@ -21,6 +21,7 @@ mod locked_comment_tests;
 mod persistence_merge_tests;
 mod pr_identity_tests;
 mod pr_info_tests;
+mod push_tests;
 mod redraw_tests;
 pub(in crate::app) mod render_perf_tests;
 mod sbs_comment_side_tests;

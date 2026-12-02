@@ -8,7 +8,7 @@ Workflow areas (`e2e/scenarios/<area>/<behaviour>.py`; each file's header commen
 | `tree` | File tree: filters, reviewed-file hiding, hit areas, horizontal scroll, width |
 | `diff` | Diff view: wrap, side-by-side, scroll, goto/expand context, relative numbers, `:focus` |
 | `comments` | Comment input, types, side-by-side anchors, `:clear*` |
-| `review` | Reviewed marks, `:unstage`/`:unstage all`/`:unstage hunks`/`:stage`/`:stage all`/`:stage hunks`/`:commit`, `diff_context` hunk splitting, session persistence/merge, quit guards, diff watch |
+| `review` | Reviewed marks, `:unstage`/`:unstage all`/`:unstage hunks`/`:stage`/`:stage all`/`:stage hunks`/`:commit`/`:push`, `diff_context` hunk splitting, session persistence/merge, quit guards, diff watch |
 | `theme` | `:theme` picker, apply/rollback, `--theme` |
 | `input` | Prompts, mouse, paste, visual selection, goto guards |
 | `help` | Help popup |
